@@ -1,12 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Download, FileSpreadsheet, IndianRupee, QrCode, ShieldCheck } from 'lucide-react';
+import { Download, FileCode2, FileSpreadsheet, IndianRupee, QrCode, ShieldCheck } from 'lucide-react';
 import { computeGstInvoice } from './core/gstCalculator.ts';
 import { validateGstin } from './core/gstinValidator.ts';
-import { SME_HSN_CATALOG } from './core/hsnCatalog.ts';
 import { generateSequentialInvoiceNumber } from './core/invoiceNumbering.ts';
 import { buildUpiPaymentUri } from './core/upiDeepLink.ts';
 import { exportGstr1InvoiceCsv } from './core/csvLedgerExporter.ts';
-import type { InvoiceLineInput } from './core/types.ts';
+import { aggregateGstr3bReturn } from './core/gstr3bSummary.ts';
+import { buildNicEInvoiceJson } from './core/eInvoiceBuilder.ts';
+import { HsnLookupPanel } from './components/HsnLookupPanel.tsx';
+import { GstSummaryBanner } from './components/GstSummaryBanner.tsx';
+import { InvoiceLineEditor } from './components/InvoiceLineEditor.tsx';
+import type { HsnItemSpec, InvoiceLineInput } from './core/types.ts';
 
 const INITIAL_LINES: InvoiceLineInput[] = [
   {
@@ -32,7 +36,7 @@ export function App() {
   const [buyerGstin, setBuyerGstin] = useState('33AAACH7409R1Z2');
   const [payeeVpa, setPayeeVpa] = useState('maduraicoconuts@okaxis');
   const [lines, setLines] = useState<InvoiceLineInput[]>(INITIAL_LINES);
-  const [csvPreview, setCsvPreview] = useState<string | null>(null);
+  const [exportOutput, setExportOutput] = useState<string | null>(null);
 
   const sellerCheck = useMemo(() => validateGstin(sellerGstin), [sellerGstin]);
   const buyerCheck = useMemo(() => validateGstin(buyerGstin), [buyerGstin]);
@@ -49,6 +53,8 @@ export function App() {
     [invoiceNumber, sellerCheck.stateCode, buyerCheck.stateCode, lines],
   );
 
+  const gstr3b = useMemo(() => aggregateGstr3bReturn([invoice]), [invoice]);
+
   const upiUri = useMemo(() => {
     try {
       return buildUpiPaymentUri({
@@ -63,9 +69,7 @@ export function App() {
     }
   }, [payeeVpa, invoice.grandTotalInr, invoice.invoiceNumber]);
 
-  const addCatalogItem = (hsnCode: string) => {
-    const spec = SME_HSN_CATALOG.find((x) => x.hsnCode === hsnCode);
-    if (!spec) return;
+  const addCatalogItem = (spec: HsnItemSpec) => {
     setLines((prev) => [
       ...prev,
       {
@@ -79,18 +83,32 @@ export function App() {
     ]);
   };
 
+  const handleGenerateEInvoice = () => {
+    try {
+      const json = buildNicEInvoiceJson({
+        invoice,
+        sellerGstin,
+        buyerGstin,
+        docDateDdmmyyyy: '29/12/2026',
+      });
+      setExportOutput(JSON.stringify(json, null, 2));
+    } catch (err) {
+      setExportOutput(err instanceof Error ? err.message : 'Unable to generate NIC E-Invoice JSON.');
+    }
+  };
+
   return (
     <div className="shell">
       <header className="header">
         <div>
           <h1 style={{ margin: 0, fontSize: 22 }}>TN SME GST &amp; UPI Invoice Ledger</h1>
           <div style={{ color: 'var(--muted)', fontSize: 13 }}>
-            GSTIN State Auto-Detection · Intra-State CGST+SGST vs Inter-State IGST · Safe GSTR-1 CSV
+            GSTIN Validation · CGST+SGST / IGST · GSTR-3B · E-Way Bill · NIC E-Invoice v1.1 · Safe CSV
           </div>
         </div>
         <span className="pill" style={{ color: 'var(--teal)', borderColor: 'var(--teal)' }}>
           <ShieldCheck size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-          Invoice {invoice.invoiceNumber}
+          {invoice.invoiceNumber}
         </span>
       </header>
 
@@ -106,13 +124,7 @@ export function App() {
           <label style={{ fontSize: 12, color: 'var(--muted)' }}>Merchant UPI VPA</label>
           <input className="input" value={payeeVpa} onChange={(e) => setPayeeVpa(e.target.value)} />
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-            {SME_HSN_CATALOG.slice(0, 4).map((item) => (
-              <button key={item.hsnCode} type="button" className="btn" onClick={() => addCatalogItem(item.hsnCode)}>
-                + HSN {item.hsnCode} ({item.defaultGstRate}%)
-              </button>
-            ))}
-          </div>
+          <HsnLookupPanel onSelect={addCatalogItem} />
         </section>
 
         <section className="card">
@@ -143,61 +155,54 @@ export function App() {
             </tbody>
           </table>
 
-          <div style={{ marginTop: 14, fontSize: 12, color: 'var(--muted)', wordBreak: 'break-all' }}>
+          <GstSummaryBanner invoice={invoice} />
+
+          <div style={{ marginTop: 10, fontSize: 12, color: 'var(--muted)' }}>
+            GSTR-3B Net Liability: <strong>₹{gstr3b.netCashLiabilityInr.toFixed(2)}</strong> (3.1a Outward: ₹
+            {gstr3b.table31aOutwardTaxableInr.toFixed(2)})
+          </div>
+
+          <div style={{ marginTop: 10, fontSize: 12, color: 'var(--muted)', wordBreak: 'break-all' }}>
             <QrCode size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
             <strong>UPI URI:</strong> {upiUri}
           </div>
 
-          <button
-            type="button"
-            className="btn btn-teal"
-            style={{ marginTop: 12 }}
-            onClick={() =>
-              setCsvPreview(exportGstr1InvoiceCsv([invoice], { [invoice.invoiceNumber]: buyerCheck.normalized }))
-            }
-          >
-            <Download size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-            Generate GSTR-1 CSV Export
-          </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+            <button
+              type="button"
+              className="btn btn-teal"
+              onClick={() =>
+                setExportOutput(exportGstr1InvoiceCsv([invoice], { [invoice.invoiceNumber]: buyerCheck.normalized }))
+              }
+            >
+              <Download size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+              Generate GSTR-1 CSV
+            </button>
+            <button type="button" className="btn" onClick={handleGenerateEInvoice}>
+              <FileCode2 size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+              Preview NIC E-Invoice v1.1 JSON
+            </button>
+          </div>
         </section>
       </div>
 
       <section className="card">
         <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <FileSpreadsheet size={16} /> Line Items ({invoice.lines.length})
+          <FileSpreadsheet size={16} /> Interactive Line Items ({invoice.lines.length})
         </h3>
-        <table>
-          <thead>
-            <tr>
-              <th>HSN</th>
-              <th>Item</th>
-              <th>Qty × Rate</th>
-              <th>GST %</th>
-              <th>Taxable</th>
-              <th>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoice.lines.map((l) => (
-              <tr key={l.id}>
-                <td>{l.hsnCode}</td>
-                <td>{l.description}</td>
-                <td>
-                  {l.quantity} × ₹{l.unitPriceInr}
-                </td>
-                <td>{l.gstRate}%</td>
-                <td>₹{l.taxableValueInr.toFixed(2)}</td>
-                <td>₹{l.lineTotalInr.toFixed(2)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <InvoiceLineEditor
+          lines={lines}
+          onUpdateQty={(id, nextQty) =>
+            setLines((prev) => prev.map((l) => (l.id === id ? { ...l, quantity: nextQty } : l)))
+          }
+          onRemove={(id) => setLines((prev) => prev.filter((l) => l.id !== id))}
+        />
       </section>
 
-      {csvPreview && (
+      {exportOutput && (
         <section className="card">
-          <h4 style={{ marginTop: 0 }}>Sanitized GSTR-1 CSV Ledger Output</h4>
-          <pre>{csvPreview}</pre>
+          <h4 style={{ marginTop: 0 }}>Export / Compliance Preview</h4>
+          <pre>{exportOutput}</pre>
         </section>
       )}
     </div>
