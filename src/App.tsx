@@ -10,6 +10,7 @@ import { buildNicEInvoiceJson } from './core/eInvoiceBuilder.ts';
 import { HsnLookupPanel } from './components/HsnLookupPanel.tsx';
 import { GstSummaryBanner } from './components/GstSummaryBanner.tsx';
 import { InvoiceLineEditor } from './components/InvoiceLineEditor.tsx';
+import { ReconciliationPanel } from './components/ReconciliationPanel.tsx';
 import type { HsnItemSpec, InvoiceLineInput } from './core/types.ts';
 
 const INITIAL_LINES: InvoiceLineInput[] = [
@@ -156,6 +157,7 @@ export function App() {
           </table>
 
           <GstSummaryBanner invoice={invoice} />
+          <ReconciliationPanel invoice={invoice} buyerGstin={buyerCheck.normalized} />
 
           <div style={{ marginTop: 10, fontSize: 12, color: 'var(--muted)' }}>
             GSTR-3B Net Liability: <strong>₹{gstr3b.netCashLiabilityInr.toFixed(2)}</strong> (3.1a Outward: ₹
