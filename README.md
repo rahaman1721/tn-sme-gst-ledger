@@ -2,9 +2,11 @@
 
 A 100% browser-local TypeScript & React 19 GST compliance and invoicing workbench tailored for Tamil Nadu micro and small businesses (MSMEs).
 
-## Core Capabilities (v1.1)
+## Core Capabilities (v1.2)
 - **GSTIN Validator (`src/core/gstinValidator.ts`)** & **State Code Registry (`src/core/indianStates.ts`)**: Verifies 15-character Indian GSTINs and maps state codes (`01`–`38`, highlighting `33 Tamil Nadu`).
 - **Intra-State / Inter-State GST Engine (`src/core/gstCalculator.ts`)** & **Credit Notes (`src/core/creditNoteEngine.ts`)**: Computes paise-rounded CGST+SGST or IGST and bounded sales-return credit adjustments.
+- **GSTR-2B Reconciliation & Bulk CSV (`src/core/reconciliationMatcher.ts`, `bulkCsvParser.ts`)**: Matches purchase ledgers against GSTR-2B vendor invoices and parses batch CSV rows safely.
+- **HSN Summary Print Model & Slab Guard (`src/core/invoicePdfPrintModel.ts`, `hsnRateValidator.ts`)**: Groups tax summaries by HSN + rate and enforces official Indian GST slabs (`0–28%`).
 - **GSTR-3B & Reverse Charge (`src/core/gstr3bSummary.ts`, `src/core/reverseCharge.ts`)**: Aggregates outward Table 3.1(a)/3.1(c) supplies alongside inward RCM liabilities.
 - **NIC E-Invoice v1.1 & E-Way Bill (`src/core/eInvoiceBuilder.ts`, `src/core/ewayBillCheck.ts`)**: Generates valid B2B E-Invoice JSON and enforces TN INR 1,00,000 vs inter-state INR 50,000 E-Way thresholds.
 - **Section 51 TDS & Section 10 Composition (`src/core/tdsDeduction.ts`, `src/core/compositionScheme.ts`)**: Evaluates 2% PSU contract TDS (> INR 2.5L) and 1% composition turnover limits.
